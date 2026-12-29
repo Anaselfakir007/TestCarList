@@ -1,69 +1,79 @@
 
-name: TestCarList - Firebase App Distribution
+name: TestCarList - Android CI/CD
 
 on:
-  push:
-    branches:
-      - master
-
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Choose Android Build Type"
+        required: true
+        type: choice
+        options:
+          - recette
+          - release
+        default: recette
 
 permissions:
   contents: read
 
 jobs:
-  build-and-distribute:
-    name: Build Release APK and distribute
+
+  # ==========================================
+  # RECETTE - APK - FIREBASE APP DISTRIBUTION
+  # ==========================================
+  recette:
+    name: Build Recette APK and distribute
+    if: ${{ inputs.build_type == 'recette' }}
     runs-on: ubuntu-latest
 
     env:
-      BUILD_TYPE: release
+      BUILD_TYPE: recette
 
     steps:
-      # 1. Récupérer le code source et l'historique Git
+      # 1. Checkout source and Git history
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # 2. Installer Java
+      # 2. Setup Java
       - name: Setup JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Configurer Gradle et son cache
+      # 3. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 4. Générer l'APK Release
-      - name: Build Release APK
-        run: ./gradlew assembleRelease
+      # 4. Build Recette APK
+      - name: Build Recette APK
+        run: ./gradlew assembleRecette
 
-      # 5. Récupérer le chemin de l'APK
+      # 5. Find APK
       - name: Find APK
         id: apk
         shell: bash
         run: |
-          APK=$(find . -type f \
-            -path "*/build/outputs/apk/release/*.apk" \
-            | head -n 1)
+          APK=$(find app/build/outputs/apk/recette \
+            -type f -name "*.apk" | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: Release APK not found"
+            echo "ERROR: Recette APK not found"
             exit 1
           fi
 
           echo "APK found: $APK"
           echo "path=$APK" >> "$GITHUB_OUTPUT"
 
-      # 6. Authentification et distribution Firebase
+      # 6. Firebase authentication and distribution
       - name: Distribute APK to Firebase
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID_RECETTE }}
           APK_PATH: ${{ steps.apk.outputs.path }}
+          PUSH_BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" \
@@ -74,21 +84,24 @@ jobs:
           # Firebase tester group
           TESTER_GROUP="testers_${BUILD_TYPE}"
 
-          # Retrieve commits included in this push
+          # Retrieve commits included in this push,
+          # or last 10 commits for manual execution
           if [ "$GITHUB_EVENT_NAME" = "push" ] && \
-             [ -n "${{ github.event.before }}" ] && \
-             [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+             [ -n "$PUSH_BEFORE" ] && \
+             [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
 
             COMMITS=$(git log \
               --format='- %h %s' \
-              "${{ github.event.before }}..${GITHUB_SHA}" \
+              "$PUSH_BEFORE..$GITHUB_SHA" \
               | head -n 10)
           else
-            # Manual workflow execution: last 10 commits
             COMMITS=$(git log -10 --format='- %h %s')
           fi
 
-          # Build release notes
+          if [ -z "$COMMITS" ]; then
+            COMMITS="- No commit details found"
+          fi
+
           RELEASE_NOTES="Build Type: ${BUILD_TYPE}
           Build Number: ${GITHUB_RUN_NUMBER}
 
@@ -98,8 +111,76 @@ jobs:
           echo "Firebase Release Notes:"
           echo "$RELEASE_NOTES"
 
-          # Distribute APK
           npx --yes firebase-tools appdistribution:distribute "$APK_PATH" \
             --app "$FIREBASE_APP_ID" \
             --groups "$TESTER_GROUP" \
             --release-notes "$RELEASE_NOTES"
+
+      # 7. Cleanup Firebase credentials
+      - name: Cleanup Firebase credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-service-account.json"
+
+
+  # ==========================================
+  # RELEASE - SIGNED AAB - GITHUB ARTIFACT
+  # ==========================================
+  release:
+    name: Build Release AAB
+    if: ${{ inputs.build_type == 'release' }}
+    runs-on: ubuntu-latest
+
+    env:
+      BUILD_TYPE: release
+
+    steps:
+      # 1. Checkout source
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. Setup Java
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 3. Setup Gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 4. Validate signing secrets
+      - name: Validate release secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || (echo "Missing JKS Base64" && exit 1)
+          test -n "$STORE_PASSWORD" || (echo "Missing JKS password" && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Missing key alias" && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Missing key password" && exit 1)
+
+      # 5. Build signed Release AAB
+      - name: Build Release AAB
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew bundleRelease
+
+      # 6. Upload AAB as GitHub Artifact
+      - name: Upload Release AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: testcarlist-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      # 7. Cleanup JKS
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f app/build/secure/release-keystore.jks
