@@ -1,4 +1,5 @@
-
+import java.io.File
+import java.util.Base64
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -20,32 +21,44 @@ android {
             "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Configuration de la signature JKS
+    // Configuration de la signature JKS depuis GitHub Secrets
     signingConfigs {
         create("release") {
-            val keystorePath =
-                System.getenv("RELEASE_STORE_FILE")
+            val keystoreBase64 =
+                System.getenv("RELEASE_KEYSTORE_BASE64")
 
-            if (!keystorePath.isNullOrBlank()) {
-                storeFile = file(keystorePath)
+            if (!keystoreBase64.isNullOrBlank()) {
+                val keystoreBytes =
+                    Base64.getDecoder().decode(keystoreBase64)
+
+                val keystoreFile = File(
+                    layout.buildDirectory.get().asFile,
+                    "secure/release-keystore.jks"
+                )
+
+                keystoreFile.parentFile.mkdirs()
+                keystoreFile.writeBytes(keystoreBytes)
+
+                storeFile = keystoreFile
             }
 
             storePassword =
-                System.getenv("RELEASE_STORE_PASSWORD")
+                System.getenv("RELEASE_STORE_PASSWORD") ?: ""
 
             keyAlias =
-                System.getenv("RELEASE_KEY_ALIAS")
+                System.getenv("RELEASE_KEY_ALIAS") ?: ""
 
             keyPassword =
-                System.getenv("RELEASE_KEY_PASSWORD")
+                System.getenv("RELEASE_KEY_PASSWORD") ?: ""
         }
     }
 
     buildTypes {
+
+        // PRODUCTION : AAB signé avec JKS
         release {
             isMinifyEnabled = false
 
-            // Signature avec la clé JKS
             signingConfig = signingConfigs.getByName("release")
 
             proguardFiles(
@@ -54,6 +67,7 @@ android {
             )
         }
 
+        // RECETTE : APK de test
         create("recette") {
             isDebuggable = true
 
@@ -62,8 +76,10 @@ android {
 
             isMinifyEnabled = false
 
-            // Signature debug par défaut
+            signingConfig = signingConfigs.getByName("debug")
         }
+
+
     }
 
     compileOptions {
@@ -82,6 +98,7 @@ android {
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
