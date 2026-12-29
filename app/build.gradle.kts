@@ -71,7 +71,6 @@ android {
         create("recette") {
             isDebuggable = true
 
-            applicationIdSuffix = ".recette"
             versionNameSuffix = "-recette"
 
             isMinifyEnabled = false
