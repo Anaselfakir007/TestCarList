@@ -72,7 +72,7 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
 
           # Firebase tester group
-          TESTER_GROUP="tester_${BUILD_TYPE}"
+          TESTER_GROUP="testers_${BUILD_TYPE}"
 
           # Retrieve commits included in this push
           if [ "$GITHUB_EVENT_NAME" = "push" ] && \
