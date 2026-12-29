@@ -1,3 +1,4 @@
+
 name: TestCarList - Firebase App Distribution
 
 on:
@@ -15,10 +16,15 @@ jobs:
     name: Build Release APK and distribute
     runs-on: ubuntu-latest
 
+    env:
+      BUILD_TYPE: release
+
     steps:
-      # 1. Récupérer le code source
+      # 1. Récupérer le code source et l'historique Git
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # 2. Installer Java
       - name: Setup JDK
@@ -58,13 +64,42 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           APK_PATH: ${{ steps.apk.outputs.path }}
+        shell: bash
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" \
             > "$RUNNER_TEMP/firebase-service-account.json"
 
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
 
+          # Firebase tester group
+          TESTER_GROUP="tester_${BUILD_TYPE}"
+
+          # Retrieve commits included in this push
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && \
+             [ -n "${{ github.event.before }}" ] && \
+             [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+
+            COMMITS=$(git log \
+              --format='- %h %s' \
+              "${{ github.event.before }}..${GITHUB_SHA}" \
+              | head -n 10)
+          else
+            # Manual workflow execution: last 10 commits
+            COMMITS=$(git log -10 --format='- %h %s')
+          fi
+
+          # Build release notes
+          RELEASE_NOTES="Build Type: ${BUILD_TYPE}
+          Build Number: ${GITHUB_RUN_NUMBER}
+
+          Commits:
+          ${COMMITS}"
+
+          echo "Firebase Release Notes:"
+          echo "$RELEASE_NOTES"
+
+          # Distribute APK
           npx --yes firebase-tools appdistribution:distribute "$APK_PATH" \
             --app "$FIREBASE_APP_ID" \
-            --groups "qa-testcarlist" \
-            --release-notes "TestCarList - Build $GITHUB_RUN_NUMBER"
+            --groups "$TESTER_GROUP" \
+            --release-notes "$RELEASE_NOTES"
