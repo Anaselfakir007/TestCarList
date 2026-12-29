@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "783616074778",
+    "project_id": "testcarlistcicd",
+    "storage_bucket": "testcarlistcicd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:783616074778:android:cbe285ceba1473cc8adda3",
+        "android_client_info": {
+          "package_name": "com.carlist.capgemini"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCqBGeVS-0edIvbFtozKWpLBBFHHZ5RTk4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
