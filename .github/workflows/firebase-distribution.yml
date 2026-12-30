@@ -2,8 +2,12 @@
   name: TestCarList - Android CI/CD
 
   on:
-    # Automatic trigger on push
+    # Automatic trigger only on authorized branches
     push:
+      branches:
+        - dev
+        - master
+        - 'release/*'
 
     # Manual trigger
     workflow_dispatch:
@@ -30,6 +34,7 @@
         launch_recette: ${{ steps.detect.outputs.launch_recette }}
 
       steps:
+
         - name: Checkout
           uses: actions/checkout@v4
           with:
@@ -145,6 +150,8 @@
             PUSH_BEFORE: ${{ github.event.before }}
           shell: bash
           run: |
+            set -e
+            
             printf '%s' "$FIREBASE_SERVICE_ACCOUNT" \
               > "$RUNNER_TEMP/firebase-service-account.json"
             
