@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">My Application</string>
+    <string name="app_name">Cars Show</string>
     <string name="error_message">Erreur survenue</string>
 </resources>
